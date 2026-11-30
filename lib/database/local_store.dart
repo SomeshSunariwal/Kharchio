@@ -246,10 +246,20 @@ class LocalStore {
     }
   });
 
-  Future<void> deleteExpense(String id) async {
+  Future<void> deleteExpense(String id) => _deleteExpenses([id]);
+
+  Future<void> deleteExpenses(List<String> ids) => db.transaction(() async {
+    // Each delete binds the IDs twice. Stay below SQLite's 999-variable limit.
+    const batchSize = 400;
+    for (var start = 0; start < ids.length; start += batchSize) {
+      await _deleteExpenses(ids.skip(start).take(batchSize));
+    }
+  });
+
+  Future<void> _deleteExpenses(Iterable<String> ids) async {
     await (db.delete(
       db.expenses,
-    )..where((e) => e.id.equals(id) | e.originalExpenseId.equals(id))).go();
+    )..where((e) => e.id.isIn(ids) | e.originalExpenseId.isIn(ids))).go();
   }
 
   Future<void> clearExpenses() async {

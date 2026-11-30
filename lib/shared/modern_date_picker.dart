@@ -142,7 +142,7 @@ class _ModernDatePickerState extends State<ModernDatePicker> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: colors.ink,
                             backgroundColor: Colors.transparent,
-                            side: BorderSide.none,
+                            side: BorderSide(color: colors.line),
                             minimumSize: Size(
                               monthSelectorWidth,
                               controlHeight,

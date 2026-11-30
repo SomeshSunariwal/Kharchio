@@ -52,6 +52,9 @@ class SubscriptionStore {
       final existing = await (_db.select(
         _db.subscriptionPlans,
       )..where((row) => row.id.equals(plan.id))).getSingleOrNull();
+      if (existing?.archived == true) {
+        throw StateError('This subscription was deleted.');
+      }
       await _db
           .into(_db.subscriptionPlans)
           .insertOnConflictUpdate(
@@ -62,6 +65,33 @@ class SubscriptionStore {
           );
     });
   }
+
+  Future<void> archive(String id) async {
+    await (_db.update(
+      _db.subscriptionPlans,
+    )..where((row) => row.id.equals(id))).write(
+      const SubscriptionPlansCompanion(
+        active: Value(false),
+        archived: Value(true),
+      ),
+    );
+  }
+
+  Future<void> deleteWithPayments(String id) => _db.transaction(() async {
+    final renewals = _db.subscriptionRenewals;
+    final paymentIds =
+        await (_db.selectOnly(renewals)
+              ..addColumns([renewals.expenseId])
+              ..where(
+                renewals.planId.equals(id) & renewals.expenseId.isNotNull(),
+              ))
+            .map((row) => row.read(renewals.expenseId)!)
+            .get();
+    await store.deleteExpenses(paymentIds);
+    await (_db.delete(
+      _db.subscriptionPlans,
+    )..where((row) => row.id.equals(id))).go();
+  });
 
   Future<void> unlink(String id, int day, String expenseId) async {
     await (_db.update(_db.subscriptionRenewals)..where(

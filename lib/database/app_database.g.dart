@@ -1936,6 +1936,21 @@ class $SubscriptionPlansTable extends SubscriptionPlans
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _archivedMeta = const VerificationMeta(
+    'archived',
+  );
+  @override
+  late final GeneratedColumn<bool> archived = GeneratedColumn<bool>(
+    'archived',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("archived" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _merchantAliasesMeta = const VerificationMeta(
     'merchantAliases',
   );
@@ -1959,6 +1974,7 @@ class $SubscriptionPlansTable extends SubscriptionPlans
     reminderDays,
     reminderMinutes,
     active,
+    archived,
     merchantAliases,
   ];
   @override
@@ -2050,6 +2066,12 @@ class $SubscriptionPlansTable extends SubscriptionPlans
         active.isAcceptableOrUnknown(data['active']!, _activeMeta),
       );
     }
+    if (data.containsKey('archived')) {
+      context.handle(
+        _archivedMeta,
+        archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
     if (data.containsKey('merchant_aliases')) {
       context.handle(
         _merchantAliasesMeta,
@@ -2104,6 +2126,10 @@ class $SubscriptionPlansTable extends SubscriptionPlans
         DriftSqlType.bool,
         data['${effectivePrefix}active'],
       )!,
+      archived: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}archived'],
+      )!,
       merchantAliases: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}merchant_aliases'],
@@ -2128,6 +2154,7 @@ class SubscriptionPlan extends DataClass
   final int? reminderDays;
   final int reminderMinutes;
   final bool active;
+  final bool archived;
   final String merchantAliases;
   const SubscriptionPlan({
     required this.id,
@@ -2139,6 +2166,7 @@ class SubscriptionPlan extends DataClass
     this.reminderDays,
     required this.reminderMinutes,
     required this.active,
+    required this.archived,
     required this.merchantAliases,
   });
   @override
@@ -2155,6 +2183,7 @@ class SubscriptionPlan extends DataClass
     }
     map['reminder_minutes'] = Variable<int>(reminderMinutes);
     map['active'] = Variable<bool>(active);
+    map['archived'] = Variable<bool>(archived);
     map['merchant_aliases'] = Variable<String>(merchantAliases);
     return map;
   }
@@ -2172,6 +2201,7 @@ class SubscriptionPlan extends DataClass
           : Value(reminderDays),
       reminderMinutes: Value(reminderMinutes),
       active: Value(active),
+      archived: Value(archived),
       merchantAliases: Value(merchantAliases),
     );
   }
@@ -2191,6 +2221,7 @@ class SubscriptionPlan extends DataClass
       reminderDays: serializer.fromJson<int?>(json['reminderDays']),
       reminderMinutes: serializer.fromJson<int>(json['reminderMinutes']),
       active: serializer.fromJson<bool>(json['active']),
+      archived: serializer.fromJson<bool>(json['archived']),
       merchantAliases: serializer.fromJson<String>(json['merchantAliases']),
     );
   }
@@ -2207,6 +2238,7 @@ class SubscriptionPlan extends DataClass
       'reminderDays': serializer.toJson<int?>(reminderDays),
       'reminderMinutes': serializer.toJson<int>(reminderMinutes),
       'active': serializer.toJson<bool>(active),
+      'archived': serializer.toJson<bool>(archived),
       'merchantAliases': serializer.toJson<String>(merchantAliases),
     };
   }
@@ -2221,6 +2253,7 @@ class SubscriptionPlan extends DataClass
     Value<int?> reminderDays = const Value.absent(),
     int? reminderMinutes,
     bool? active,
+    bool? archived,
     String? merchantAliases,
   }) => SubscriptionPlan(
     id: id ?? this.id,
@@ -2232,6 +2265,7 @@ class SubscriptionPlan extends DataClass
     reminderDays: reminderDays.present ? reminderDays.value : this.reminderDays,
     reminderMinutes: reminderMinutes ?? this.reminderMinutes,
     active: active ?? this.active,
+    archived: archived ?? this.archived,
     merchantAliases: merchantAliases ?? this.merchantAliases,
   );
   SubscriptionPlan copyWithCompanion(SubscriptionPlansCompanion data) {
@@ -2253,6 +2287,7 @@ class SubscriptionPlan extends DataClass
           ? data.reminderMinutes.value
           : this.reminderMinutes,
       active: data.active.present ? data.active.value : this.active,
+      archived: data.archived.present ? data.archived.value : this.archived,
       merchantAliases: data.merchantAliases.present
           ? data.merchantAliases.value
           : this.merchantAliases,
@@ -2271,6 +2306,7 @@ class SubscriptionPlan extends DataClass
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderMinutes: $reminderMinutes, ')
           ..write('active: $active, ')
+          ..write('archived: $archived, ')
           ..write('merchantAliases: $merchantAliases')
           ..write(')'))
         .toString();
@@ -2287,6 +2323,7 @@ class SubscriptionPlan extends DataClass
     reminderDays,
     reminderMinutes,
     active,
+    archived,
     merchantAliases,
   );
   @override
@@ -2302,6 +2339,7 @@ class SubscriptionPlan extends DataClass
           other.reminderDays == this.reminderDays &&
           other.reminderMinutes == this.reminderMinutes &&
           other.active == this.active &&
+          other.archived == this.archived &&
           other.merchantAliases == this.merchantAliases);
 }
 
@@ -2315,6 +2353,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
   final Value<int?> reminderDays;
   final Value<int> reminderMinutes;
   final Value<bool> active;
+  final Value<bool> archived;
   final Value<String> merchantAliases;
   final Value<int> rowid;
   const SubscriptionPlansCompanion({
@@ -2327,6 +2366,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
     this.reminderDays = const Value.absent(),
     this.reminderMinutes = const Value.absent(),
     this.active = const Value.absent(),
+    this.archived = const Value.absent(),
     this.merchantAliases = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2340,6 +2380,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
     this.reminderDays = const Value.absent(),
     required int reminderMinutes,
     this.active = const Value.absent(),
+    this.archived = const Value.absent(),
     this.merchantAliases = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2359,6 +2400,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
     Expression<int>? reminderDays,
     Expression<int>? reminderMinutes,
     Expression<bool>? active,
+    Expression<bool>? archived,
     Expression<String>? merchantAliases,
     Expression<int>? rowid,
   }) {
@@ -2372,6 +2414,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
       if (reminderDays != null) 'reminder_days': reminderDays,
       if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
       if (active != null) 'active': active,
+      if (archived != null) 'archived': archived,
       if (merchantAliases != null) 'merchant_aliases': merchantAliases,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2387,6 +2430,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
     Value<int?>? reminderDays,
     Value<int>? reminderMinutes,
     Value<bool>? active,
+    Value<bool>? archived,
     Value<String>? merchantAliases,
     Value<int>? rowid,
   }) {
@@ -2400,6 +2444,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
       reminderDays: reminderDays ?? this.reminderDays,
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
       active: active ?? this.active,
+      archived: archived ?? this.archived,
       merchantAliases: merchantAliases ?? this.merchantAliases,
       rowid: rowid ?? this.rowid,
     );
@@ -2435,6 +2480,9 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
     if (active.present) {
       map['active'] = Variable<bool>(active.value);
     }
+    if (archived.present) {
+      map['archived'] = Variable<bool>(archived.value);
+    }
     if (merchantAliases.present) {
       map['merchant_aliases'] = Variable<String>(merchantAliases.value);
     }
@@ -2456,6 +2504,7 @@ class SubscriptionPlansCompanion extends UpdateCompanion<SubscriptionPlan> {
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderMinutes: $reminderMinutes, ')
           ..write('active: $active, ')
+          ..write('archived: $archived, ')
           ..write('merchantAliases: $merchantAliases, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -4339,6 +4388,7 @@ typedef $$SubscriptionPlansTableCreateCompanionBuilder =
       Value<int?> reminderDays,
       required int reminderMinutes,
       Value<bool> active,
+      Value<bool> archived,
       Value<String> merchantAliases,
       Value<int> rowid,
     });
@@ -4353,6 +4403,7 @@ typedef $$SubscriptionPlansTableUpdateCompanionBuilder =
       Value<int?> reminderDays,
       Value<int> reminderMinutes,
       Value<bool> active,
+      Value<bool> archived,
       Value<String> merchantAliases,
       Value<int> rowid,
     });
@@ -4450,6 +4501,11 @@ class $$SubscriptionPlansTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get merchantAliases => $composableBuilder(
     column: $table.merchantAliases,
     builder: (column) => ColumnFilters(column),
@@ -4535,6 +4591,11 @@ class $$SubscriptionPlansTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get merchantAliases => $composableBuilder(
     column: $table.merchantAliases,
     builder: (column) => ColumnOrderings(column),
@@ -4584,6 +4645,9 @@ class $$SubscriptionPlansTableAnnotationComposer
 
   GeneratedColumn<bool> get active =>
       $composableBuilder(column: $table.active, builder: (column) => column);
+
+  GeneratedColumn<bool> get archived =>
+      $composableBuilder(column: $table.archived, builder: (column) => column);
 
   GeneratedColumn<String> get merchantAliases => $composableBuilder(
     column: $table.merchantAliases,
@@ -4659,6 +4723,7 @@ class $$SubscriptionPlansTableTableManager
                 Value<int?> reminderDays = const Value.absent(),
                 Value<int> reminderMinutes = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
                 Value<String> merchantAliases = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SubscriptionPlansCompanion(
@@ -4671,6 +4736,7 @@ class $$SubscriptionPlansTableTableManager
                 reminderDays: reminderDays,
                 reminderMinutes: reminderMinutes,
                 active: active,
+                archived: archived,
                 merchantAliases: merchantAliases,
                 rowid: rowid,
               ),
@@ -4685,6 +4751,7 @@ class $$SubscriptionPlansTableTableManager
                 Value<int?> reminderDays = const Value.absent(),
                 required int reminderMinutes,
                 Value<bool> active = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
                 Value<String> merchantAliases = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SubscriptionPlansCompanion.insert(
@@ -4697,6 +4764,7 @@ class $$SubscriptionPlansTableTableManager
                 reminderDays: reminderDays,
                 reminderMinutes: reminderMinutes,
                 active: active,
+                archived: archived,
                 merchantAliases: merchantAliases,
                 rowid: rowid,
               ),

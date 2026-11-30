@@ -104,6 +104,7 @@ class SubscriptionPlans extends Table {
     'NOT NULL CHECK (reminder_minutes BETWEEN 0 AND 1439)',
   )();
   BoolColumn get active => boolean().withDefault(const Constant(true))();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
   TextColumn get merchantAliases => text().withDefault(const Constant('[]'))();
   @override
   Set<Column> get primaryKey => {id};
@@ -138,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'kharchio'));
   AppDatabase.forTesting(super.executor);
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
@@ -214,6 +215,8 @@ class AppDatabase extends _$AppDatabase {
       if (from < 4) {
         await m.createTable(subscriptionPlans);
         await m.createTable(subscriptionRenewals);
+      } else if (from < 5) {
+        await m.addColumn(subscriptionPlans, subscriptionPlans.archived);
       }
     },
     beforeOpen: (_) async {

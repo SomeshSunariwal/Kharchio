@@ -8,7 +8,6 @@ import 'core/preferences.dart';
 import 'core/theme_settings.dart';
 import 'database/app_database.dart';
 import 'database/local_store.dart';
-import 'services/subscription_demo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,9 +20,6 @@ Future<void> main() async {
       /* Fresh install. */
     }
     await store.initialize(legacy);
-    if (kDebugMode && const bool.fromEnvironment('SUBSCRIPTION_DEMO_DATA')) {
-      await seedSubscriptionDemo(store, DateTime.now());
-    }
   } catch (error, stack) {
     if (kDebugMode) debugPrint('Local database startup failed: $error');
     await store.db.close();

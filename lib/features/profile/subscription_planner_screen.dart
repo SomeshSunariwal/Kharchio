@@ -8,13 +8,17 @@ import '../../core/subscriptions.dart';
 import '../../core/theme.dart';
 import '../../database/subscription_store.dart';
 import '../../services/notifications/subscription_reminders.dart';
+import '../../shared/app_confirmation.dart';
 import '../../shared/app_dropdown.dart';
 import '../../shared/modern_date_picker.dart';
+import '../../shared/swipe_delete_expense.dart';
 import '../../shared/widgets.dart';
 import 'subscription_renewal_dialog.dart';
 import 'renew_subscription_popup.dart';
 
 const _frequencies = {1: 'Monthly', 3: 'Quarterly', 12: 'Yearly'};
+
+enum _DeleteSubscription { keepRecords, deleteAll }
 
 String subscriptionRenewalLocation(SubscriptionDue renewal) => Uri(
   path: '/subscription-planner',
@@ -41,7 +45,21 @@ class _PlannerState extends ConsumerState<SubscriptionPlannerScreen> {
         final state = await ref.read(subscriptionsProvider.future);
         if (!mounted) return;
         final plan = state.plansById[target.planId];
-        if (plan != null) _renewal(plan, subscriptionDate(target.dueDay));
+        if (plan == null || plan.archived) return;
+        if (state.renewals[target]?.expenseId == null) {
+          showRenewSubscriptionPopup(context, (
+            plan: plan,
+            dueDay: target.dueDay,
+          ));
+        } else {
+          showDialog<void>(
+            context: context,
+            builder: (_) => SubscriptionRenewalDialog(
+              plan: plan,
+              initialDue: subscriptionDate(target.dueDay),
+            ),
+          );
+        }
       } catch (_) {
         if (mounted) {
           notice(context, 'Could not open the renewal.', isError: true);
@@ -50,29 +68,36 @@ class _PlannerState extends ConsumerState<SubscriptionPlannerScreen> {
     });
   }
 
-  void _renewal(SubscriptionPlan plan, DateTime date) {
-    final day = subscriptionDay(date);
-    final paid =
-        ref
-            .read(subscriptionsProvider)
-            .value
-            ?.renewal(plan.id, day)
-            ?.expenseId !=
-        null;
-    if (paid) {
-      showDialog<void>(
-        context: context,
-        builder: (_) => SubscriptionRenewalDialog(plan: plan, initialDue: date),
-      );
-    } else {
-      showRenewSubscriptionPopup(context, (plan: plan, dueDay: day));
-    }
-  }
-
   void _edit({SubscriptionPlan? plan, DateTime? nextDue}) => showDialog<void>(
     context: context,
     builder: (_) => _PlanEditor(plan: plan, nextDue: nextDue),
   );
+
+  Future<void> _delete(SubscriptionPlan plan) async {
+    final action = await showAppConfirmationDialog<_DeleteSubscription>(
+      context,
+      title: 'Delete subscription?',
+      message:
+          'Removing "${plan.name}" stops renewals and reminders. '
+          'Delete All also permanently removes its linked payments and refunds.',
+      icon: Icons.delete_outline,
+      destructive: true,
+      primaryLabel: 'Delete All',
+      primaryResult: _DeleteSubscription.deleteAll,
+      middleAction: (
+        label: 'Keep Records',
+        result: _DeleteSubscription.keepRecords,
+      ),
+    );
+    if (!mounted || action == null) return;
+    final store = ref.read(subscriptionStoreProvider);
+    switch (action) {
+      case _DeleteSubscription.keepRecords:
+        await store.archive(plan.id);
+      case _DeleteSubscription.deleteAll:
+        await store.deleteWithPayments(plan.id);
+    }
+  }
 
   Future<void> _enablePhoneAlerts() async {
     try {
@@ -117,14 +142,14 @@ class _PlannerState extends ConsumerState<SubscriptionPlannerScreen> {
 
   Widget _planList(SubscriptionState state, bool? permission) {
     final now = DateTime.now();
-    final nextDates = {
-      for (final plan in state.plans) plan.id: state.nextDue(plan, now),
-    };
-    final ordered = [...state.plans]
-      ..sort((a, b) {
-        if (a.active != b.active) return a.active ? -1 : 1;
-        return nextDates[a.id]!.compareTo(nextDates[b.id]!);
-      });
+    final ordered =
+        [
+          for (final plan in state.plans)
+            if (!plan.archived) (plan: plan, nextDue: state.nextDue(plan, now)),
+        ]..sort((a, b) {
+          if (a.plan.active != b.plan.active) return a.plan.active ? -1 : 1;
+          return a.nextDue.compareTo(b.nextDue);
+        });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -136,7 +161,7 @@ class _PlannerState extends ConsumerState<SubscriptionPlannerScreen> {
         if (supportsSubscriptionReminders &&
             permission == false &&
             ordered.any(
-              (plan) => plan.active && plan.reminderDays != null,
+              (row) => row.plan.active && row.plan.reminderDays != null,
             )) ...[
           TextButton.icon(
             onPressed: _enablePhoneAlerts,
@@ -152,12 +177,15 @@ class _PlannerState extends ConsumerState<SubscriptionPlannerScreen> {
                 )
               : ScrollableListCard(
                   itemCount: ordered.length,
-                  itemBuilder: (_, index) => _planRow(
-                    state,
-                    ordered[index],
-                    now,
-                    nextDates[ordered[index].id]!,
-                  ),
+                  itemBuilder: (_, index) {
+                    final (:plan, :nextDue) = ordered[index];
+                    return SwipeRevealDelete(
+                      key: ValueKey(plan.id),
+                      onDelete: () => _delete(plan),
+                      errorMessage: 'Could not delete the subscription.',
+                      child: _planRow(state, plan, now, nextDue),
+                    );
+                  },
                 ),
         ),
       ],
@@ -251,7 +279,8 @@ class _PlanEditorState extends ConsumerState<_PlanEditor> {
         : (widget.plan!.minor / 100).toStringAsFixed(2),
   );
   late final _id = widget.plan?.id ?? const Uuid().v4();
-  late DateTime _due = widget.nextDue ?? DateTime.now();
+  DateTime get _firstRenewalDate => shiftSubscriptionDate(DateTime.now(), 1);
+  late DateTime _due = widget.nextDue ?? _firstRenewalDate;
   late String _currency =
       widget.plan?.currencyCode ?? ref.read(preferencesProvider).currency.code;
   late int _frequency = widget.plan?.intervalMonths ?? 1;
@@ -270,11 +299,20 @@ class _PlanEditorState extends ConsumerState<_PlanEditor> {
 
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
+    final previous = widget.plan;
+    final keepAnchor =
+        previous != null &&
+        previous.intervalMonths == _frequency &&
+        subscriptionDay(_due) == subscriptionDay(widget.nextDue!);
+    if ((!keepAnchor || _minute != previous.reminderMinutes) &&
+        subscriptionDay(_due) < subscriptionDay(_firstRenewalDate)) {
+      setState(() => _error = 'Choose a renewal date starting from tomorrow.');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
-    final previous = widget.plan;
     try {
       await ref
           .read(subscriptionStoreProvider)
@@ -285,15 +323,13 @@ class _PlanEditorState extends ConsumerState<_PlanEditor> {
               minor: (double.parse(_amount.text.trim()) * 100).round(),
               currencyCode: _currency,
               intervalMonths: _frequency,
-              anchorDay:
-                  previous != null &&
-                      previous.intervalMonths == _frequency &&
-                      subscriptionDay(_due) == subscriptionDay(widget.nextDue!)
+              anchorDay: keepAnchor
                   ? previous.anchorDay
                   : subscriptionDay(_due),
               reminderDays: _lead < 0 ? null : _lead,
               reminderMinutes: _minute,
               active: _active,
+              archived: false,
               merchantAliases: previous?.merchantAliases ?? '[]',
             ),
           );
@@ -393,10 +429,7 @@ class _PlanEditorState extends ConsumerState<_PlanEditor> {
                           _minute % 60,
                         ),
                         includeTime: true,
-                        firstDate: DateTime(
-                          DateTime.now().year,
-                          DateTime.now().month,
-                        ),
+                        firstDate: _firstRenewalDate,
                       ),
                     );
                     if (mounted && date != null) {

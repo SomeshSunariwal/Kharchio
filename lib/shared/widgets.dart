@@ -105,37 +105,55 @@ class DialogActionRow extends StatelessWidget {
     required this.onSecondary,
     this.secondaryLabel = 'Cancel',
     this.primaryIcon,
+    this.destructive = false,
+    this.middleAction,
   });
   final Widget primaryLabel;
   final Widget? primaryIcon;
   final VoidCallback? onPrimary, onSecondary;
   final String secondaryLabel;
+  final bool destructive;
+  final ({String label, VoidCallback onPressed})? middleAction;
 
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
-    return Row(
+    final padding = middleAction == null
+        ? null
+        : const EdgeInsets.symmetric(horizontal: 6, vertical: 8);
+    final secondaryStyle = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: padding,
+      shape: shape,
+      side: BorderSide(color: context.appColors.line),
+      foregroundColor: context.appColors.ink,
+    );
+    Widget secondary(String label, VoidCallback? onPressed) => Expanded(
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: secondaryStyle,
+        child: Text(label, textAlign: TextAlign.center),
+      ),
+    );
+    final row = Row(
       spacing: 10,
+      crossAxisAlignment: middleAction == null
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: OutlinedButton(
-            onPressed: onSecondary,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 44),
-              shape: shape,
-              side: BorderSide(color: context.appColors.line),
-              foregroundColor: context.appColors.ink,
-            ),
-            child: Text(secondaryLabel),
-          ),
-        ),
+        secondary(secondaryLabel, onSecondary),
+        if (middleAction case final action?)
+          secondary(action.label, action.onPressed),
         Expanded(
           child: FilledButton.icon(
             onPressed: onPrimary,
             style: FilledButton.styleFrom(
+              backgroundColor: destructive ? red : null,
+              foregroundColor: destructive ? Colors.white : null,
               minimumSize: const Size(0, 44),
+              padding: padding,
               shape: shape,
             ),
             icon: primaryIcon,
@@ -144,6 +162,7 @@ class DialogActionRow extends StatelessWidget {
         ),
       ],
     );
+    return middleAction == null ? row : IntrinsicHeight(child: row);
   }
 }
 

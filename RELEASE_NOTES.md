@@ -1,3 +1,28 @@
+# Kharchio 1.0.1
+
+Track subscriptions, get renewal reminders, and keep subscription history in your Kharchio backups.
+
+## Subscription Planner
+
+- Open **Profile & Settings → Subscription Planner** to set up monthly, quarterly, or yearly subscriptions. Choose the renewal date and time, and get a reminder on the due date or up to seven days before.
+- Open a renewal to record a payment, link an existing expense, or skip that cycle. When Kharchio detects a matching payment, it can suggest linking it during payment review.
+- Swipe left to remove a subscription. **Keep Records** stops future renewals and reminders while preserving payment history. **Delete All** also removes its linked expenses and their refunds.
+- Switch **Analysis** to **Subscriptions** to see amounts actually paid, upcoming renewals, and payment history. Plans with the same name have separate totals and filters.
+- Add the **Kharchio Subscriptions** widget on Android to see the next unpaid renewal for each active plan, even across month boundaries. Upcoming days appear in green and overdue days in red.
+
+## Backup and upgrade
+
+- Compressed `.json.gz` backups now include subscription plans, reminder settings, renewal history, and linked payments alongside expenses and monthly budgets.
+- **Update directly from 1.0.0.** Your local data is migrated automatically. You can also import a `.json.gz` backup exported from 1.0.0 in **Profile & Settings → Data Backup**. Existing expense IDs are skipped during import.
+- New or edited expense descriptions have a **200-character limit**. Longer descriptions already saved or in older backups are preserved.
+
+## AI and dashboard improvements
+
+- If you prefer **Online** AI, Kharchio can switch to **On Device** when the connection drops and return to **Online** when it reconnects. Your provider and model selections are kept. Choosing **On Device** yourself keeps the offline notice quiet.
+- Closing dashboard search now clears the text filter and brings back transactions for the selected month and category.
+
+---
+
 # Kharchio 0.1.3
 
 Use your own online AI provider for voice expenses, and back up your expenses and monthly limits in a compressed file.

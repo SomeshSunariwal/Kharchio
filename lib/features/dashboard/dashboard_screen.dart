@@ -285,7 +285,10 @@ class _DashboardState extends ConsumerState<DashboardScreen>
                 ),
                 IconButton(
                   tooltip: 'Search transactions',
-                  onPressed: () => setState(() => searching = !searching),
+                  onPressed: () => setState(() {
+                    searching = !searching;
+                    if (!searching) query = '';
+                  }),
                   icon: Icon(Icons.search),
                 ),
               ],

@@ -74,10 +74,10 @@ final class SubscriptionWidgetData {
         String sql = "SELECT p.id, p.name, p.minor, p.currency_code, p.anchor_day, p.interval_months, r.due_day "
                 + "FROM subscription_plans p LEFT JOIN subscription_renewals r ON r.plan_id = p.id "
                 + "AND r.due_day >= p.anchor_day AND (r.expense_id IS NOT NULL OR r.skipped = 1) "
-                + "WHERE p.active = 1 AND p.anchor_day <= ?";
+                + "WHERE p.active = 1";
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getAbsolutePath(), null,
                 SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.NO_LOCALIZED_COLLATORS);
-             Cursor cursor = db.rawQuery(sql, new String[] {Integer.toString(todayKey / 100 * 100 + 31)})) {
+             Cursor cursor = db.rawQuery(sql, null)) {
             Map<String, Plan> plans = new LinkedHashMap<>();
             while (cursor.moveToNext()) {
                 String id = cursor.getString(0);
@@ -90,8 +90,8 @@ final class SubscriptionWidgetData {
             }
             List<Row> rows = new ArrayList<>();
             for (Plan plan : plans.values()) {
-                int due = visibleDueDay(plan.anchor, plan.interval, plan.settled, todayKey);
-                if (due != 0) rows.add(new Row(plan, due, todayKey));
+                int due = firstUnpaidDueDay(plan.anchor, plan.interval, plan.settled);
+                rows.add(new Row(plan, due, todayKey));
             }
             rows.sort(Comparator.comparingInt((Row row) -> row.dueDay)
                     .thenComparing(row -> row.name, String.CASE_INSENSITIVE_ORDER));
@@ -102,17 +102,16 @@ final class SubscriptionWidgetData {
         }
     }
 
-    static int visibleDueDay(int anchorDay, int interval, Set<Integer> settled, int today) {
+    static int firstUnpaidDueDay(int anchorDay, int interval, Set<Integer> settled) {
         Calendar due = civilDate(anchorDay);
         int day = anchorDay;
-        while (day / 100 <= today / 100) {
-            if (!settled.contains(day)) return day;
+        while (settled.contains(day)) {
             due.set(Calendar.DAY_OF_MONTH, 1);
             due.add(Calendar.MONTH, interval);
             due.set(Calendar.DAY_OF_MONTH, Math.min(anchorDay % 100, due.getActualMaximum(Calendar.DAY_OF_MONTH)));
             day = dayKey(due);
         }
-        return 0;
+        return day;
     }
 
     static int daysAfterDue(int dueDay, int today) {

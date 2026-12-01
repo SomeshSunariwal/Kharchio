@@ -430,6 +430,7 @@ class _AddExpenseState extends ConsumerState<AddExpenseScreen> {
 
   Widget _card(ExpenseDraft d) => ExpenseDraftCard(
     d: d,
+    savedDescription: savedEntries[d.id]?.description,
     categories: context.expenseCategories,
     currency: context.currency,
     editable: !saving,

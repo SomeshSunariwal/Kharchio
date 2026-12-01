@@ -9,6 +9,7 @@ import '../../../core/theme.dart';
 import '../../../database/local_store.dart';
 import '../../../shared/app_dropdown.dart';
 import '../../../shared/app_notification.dart';
+import '../../../shared/expense_description.dart';
 import '../../../shared/widgets.dart';
 import '../quick_expense_batch.dart';
 import '../home_widget_updates.dart';
@@ -171,7 +172,9 @@ class _ExpenseEntryPopupState extends ConsumerState<ExpenseEntryPopup> {
                                 controller: description,
                                 enabled: !saving,
                                 autofocus: widget.focus == 'description',
-                                maxLength: 500,
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
+                                validator: expenseDescriptionError,
                                 style: const TextStyle(fontSize: 12),
                                 textCapitalization:
                                     TextCapitalization.sentences,

@@ -6,6 +6,7 @@ import '../../core/expense.dart';
 import '../../core/preferences.dart';
 import '../../core/theme.dart';
 import '../../shared/app_dropdown.dart';
+import '../../shared/expense_description.dart';
 import '../../shared/widgets.dart';
 
 class ExpenseDraft {
@@ -53,6 +54,7 @@ class ExpenseDraftCard extends StatelessWidget {
     required this.onCategoryChanged,
     this.editable = true,
     this.shimmer,
+    this.savedDescription,
     this.onTypeChanged,
     this.onRemove,
     this.additionalFields = const [],
@@ -69,6 +71,7 @@ class ExpenseDraftCard extends StatelessWidget {
   final ValueChanged<String> onCategoryChanged;
   final bool editable;
   final Animation<double>? shimmer;
+  final String? savedDescription;
   final ValueChanged<TransactionType>? onTypeChanged;
   final VoidCallback? onRemove;
   final List<Widget> additionalFields;
@@ -244,6 +247,11 @@ class ExpenseDraftCard extends StatelessWidget {
                 style: TextStyle(fontSize: 12),
                 minLines: 1,
                 maxLines: 2,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: (value) => expenseDescriptionError(
+                  value,
+                  savedDescription: savedDescription,
+                ),
                 textCapitalization: TextCapitalization.sentences,
                 decoration: _input(
                   context,

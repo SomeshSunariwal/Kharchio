@@ -34,7 +34,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
   late DateTime date;
   AnalysisPeriod period = AnalysisPeriod.year;
   String? selectedCategory;
-  String? selectedService;
+  String? selectedPlanId;
   _AnalysisView view = _AnalysisView.expenses;
   bool movingForward = true;
   int chartPage = 0;
@@ -66,13 +66,13 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
     final currencyCode = context.currency.code;
     final subscriptions = view == _AnalysisView.subscriptions;
     final state = ref.watch(subscriptionsProvider).value;
-    String? serviceFor(Expense expense) =>
-        state?.planForExpense(expense.id)?.name;
+    SubscriptionPlan? planFor(Expense expense) =>
+        state?.planForExpense(expense.id);
     final years = PlanningYears.values;
     final yearStart = DateTime(date.year);
     final today = DateUtils.dateOnly(DateTime.now());
     var renewalStart = yearStart;
-    if (date.year == today.year) {
+    if (subscriptions && date.year == today.year) {
       for (final plan in state?.plans ?? <SubscriptionPlan>[]) {
         final anchor = subscriptionDate(plan.anchorDay);
         if (anchor.isBefore(renewalStart)) renewalStart = anchor;
@@ -96,48 +96,64 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
                     !expense.isRefund &&
                     expense.currencyCode == currencyCode &&
                     expense.date.year == date.year &&
-                    serviceFor(expense) != null,
+                    planFor(expense) != null,
               )
               .toList()
         : <Expense>[];
-    final services = {
-      for (final renewal in renewals) renewal.plan.name,
-      for (final expense in paid) serviceFor(expense)!,
-    }.toList()..sort();
+    final plans =
+        {
+          for (final renewal in renewals) renewal.plan.id: renewal.plan,
+          for (final plan in paid.map(planFor).whereType<SubscriptionPlan>())
+            plan.id: plan,
+        }.values.toList()..sort((a, b) {
+          final byName = a.name.compareTo(b.name);
+          return byName == 0 ? a.id.compareTo(b.id) : byName;
+        });
+    final nameCounts = <String, int>{};
+    for (final plan in plans) {
+      nameCounts.update(plan.name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final nameIndices = <String, int>{};
+    String labelFor(SubscriptionPlan plan) => nameCounts[plan.name] == 1
+        ? plan.name
+        : '${plan.name} (${nameIndices.update(plan.name, (index) => index + 1, ifAbsent: () => 1)})';
     final groups = subscriptions
         ? [
-            for (var i = 0; i < services.length; i++)
+            for (var i = 0; i < plans.length; i++)
               ExpenseCategory(
-                services[i],
+                labelFor(plans[i]),
                 defaultCategories[i % defaultCategories.length].colorValue,
                 'subscriptions',
+                id: plans[i].id,
               ),
           ]
         : context.expenseCategories;
     final groupNames = [for (final group in groups) group.name];
+    final groupKeys = subscriptions
+        ? [for (final group in groups) group.id]
+        : groupNames;
+    final serviceLabels = subscriptions
+        ? {for (final group in groups) group.id: group.name}
+        : const <String, String>{};
+    final annual = period == AnalysisPeriod.year;
+    final includeOverdue =
+        date.year == today.year && (annual || date.month == today.month);
+    final todayKey = subscriptionDay(today);
     final selectedRenewals = {
       for (final renewal in renewals)
-        if (((period == AnalysisPeriod.year ||
-                    renewal.dueDay ~/ 100 % 100 == date.month) &&
-                (period != AnalysisPeriod.day ||
-                    renewal.dueDay % 100 == date.day)) ||
-            (renewal.dueDay < subscriptionDay(today) &&
-                date.year == today.year &&
-                (period == AnalysisPeriod.year || date.month == today.month) &&
-                (period != AnalysisPeriod.day || date.day == today.day)))
+        if (annual ||
+            renewal.dueDay ~/ 100 % 100 == date.month ||
+            (includeOverdue && renewal.dueDay < todayKey))
           '${renewal.plan.id}:${renewal.dueDay}': renewal,
     };
     final selectedSummary = subscriptions
         ? ExpenseSummary([
             for (final expense in paid)
-              if ((period == AnalysisPeriod.year ||
-                      expense.date.month == date.month) &&
-                  (period != AnalysisPeriod.day ||
-                      expense.date.day == date.day))
+              if (annual || expense.date.month == date.month)
                 Expense(
                   id: expense.id,
                   title: expense.title,
-                  category: serviceFor(expense)!,
+                  category: planFor(expense)!.id,
                   amount: expense.amount,
                   date: expense.date,
                   currencyCode: currencyCode,
@@ -157,17 +173,17 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
       AnalysisPeriod.month => 'MMM yyyy',
       AnalysisPeriod.day => 'dd MMM yyyy',
     }).format(date);
-    final filter = subscriptions ? selectedService : selectedCategory;
-    final categoryFilter = groupNames.contains(filter) ? filter : null;
+    final filter = subscriptions ? selectedPlanId : selectedCategory;
+    final categoryFilter = groupKeys.contains(filter) ? filter : null;
     final selectedIndex = categoryFilter == null
         ? null
-        : groupNames.indexOf(categoryFilter);
+        : groupKeys.indexOf(categoryFilter);
     List<Expense> filtered(List<Expense> values) => categoryFilter == null
         ? values
         : values.where((e) => e.category == categoryFilter).toList();
     final visible = filtered(selected);
     final totals = [
-      for (final name in groupNames) selectedSummary.categoryTotal(name),
+      for (final key in groupKeys) selectedSummary.categoryTotal(key),
     ];
     final total = selectedSummary.total;
     final budget = subscriptions || period == AnalysisPeriod.year
@@ -196,16 +212,15 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
               ? selectedSummary.categoryTotal(categoryFilter)
               : total
         : remainingMonthlyBudget(budget, monthlySpent);
-    void setFilter(String? name) => setState(() {
+    void setFilter(String? key) => setState(() {
       if (subscriptions) {
-        selectedService = name;
+        selectedPlanId = key;
       } else {
-        selectedCategory = name;
+        selectedCategory = key;
       }
     });
-    void selectCategory(int index) => setFilter(
-      categoryFilter == groupNames[index] ? null : groupNames[index],
-    );
+    void selectCategory(int index) =>
+        setFilter(categoryFilter == groupKeys[index] ? null : groupKeys[index]);
     final textScaler = MediaQuery.textScalerOf(context);
     const viewWidth = 120.0;
     const selectorGap = 8.0;
@@ -320,12 +335,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
                   AnalysisPeriod.year => 'Your Months at a glance',
                   AnalysisPeriod.month =>
                     subscriptions ? 'Subscriptions' : 'Your Days at a glance',
-                  AnalysisPeriod.day =>
-                    subscriptions
-                        ? (categoryFilter == null
-                              ? 'Upcoming renewals'
-                              : 'Payment History')
-                        : 'Transactions',
+                  AnalysisPeriod.day => 'Transactions',
                 },
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -353,7 +363,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
               ),
           ],
         ),
-        if (subscriptions && services.isNotEmpty)
+        if (subscriptions && groups.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: AppDropdown<String>(
@@ -362,8 +372,8 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
               compact: true,
               options: [
                 const AppDropdownOption('', 'All subscriptions'),
-                for (final service in services)
-                  AppDropdownOption(service, service),
+                for (final service in groups)
+                  AppDropdownOption(service.id, service.name),
               ],
               onChanged: (value) => setFilter(value.isEmpty ? null : value),
             ),
@@ -398,7 +408,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
       footerHeight:
           (subscriptions ? 44 : 56) +
           (scale.scale(17) - 17).clamp(0, 40) +
-          (subscriptions && services.isNotEmpty
+          (subscriptions && groups.isNotEmpty
               ? 40 + (scale.scale(12) - 12).clamp(0, 20) * 2
               : 0),
       expanded: totals.any((value) => value != 0)
@@ -412,6 +422,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
                   date: date,
                   currencyCode: currencyCode,
                 ),
+                selectedKey: categoryFilter,
                 page: chartPage,
                 budget: budget,
                 onPageChanged: (page) => setState(() => chartPage = page),
@@ -457,6 +468,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
             selectedRenewals,
             history: categoryFilter == null ? null : visible,
             payments: {for (final expense in paid) expense.id: expense},
+            serviceLabels: serviceLabels,
           )
         : switch (period) {
             AnalysisPeriod.year => ListView(
@@ -485,7 +497,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
               itemBuilder: (context, index) => ExpenseTile(
                 visible[index],
                 onTap: () => context.push('/add', extra: visible[index]),
-                subscriptionName: serviceFor(visible[index]),
+                subscriptionName: planFor(visible[index])?.name,
               ),
             ),
           };
@@ -589,6 +601,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
     Map<String, SubscriptionMatch> renewals, {
     required List<Expense>? history,
     required Map<String, Expense> payments,
+    required Map<String, String> serviceLabels,
   }) {
     final items = history != null
         ? ([...history]..sort((a, b) => b.date.compareTo(a.date)))
@@ -621,7 +634,7 @@ class _AnalysisState extends ConsumerState<AnalysisScreen> {
           final expense = payments[item.id]!;
           return ExpenseTile(
             expense,
-            subscriptionName: item.category,
+            subscriptionName: serviceLabels[item.category],
             onTap: () => context.push('/add', extra: expense),
           );
         }

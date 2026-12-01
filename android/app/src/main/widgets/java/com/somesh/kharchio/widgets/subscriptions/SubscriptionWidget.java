@@ -105,8 +105,13 @@ public final class SubscriptionWidget extends AppWidgetProvider {
         row.setTextViewText(R.id.widget_subscriptions_name, payment.name);
         row.setTextViewText(R.id.widget_subscriptions_amount, payment.amount);
         row.setTextViewText(R.id.widget_subscriptions_days, remaining);
-        row.setTextColor(R.id.widget_subscriptions_days, context.getColor(payment.daysLate > 0
-                ? R.color.widget_quick_record_ink : R.color.widget_quick_ink));
+        int daysColor = R.color.widget_quick_ink;
+        if (payment.daysLate < 0) {
+            daysColor = R.color.widget_subscriptions_accent_ink;
+        } else if (payment.daysLate > 0) {
+            daysColor = R.color.widget_quick_record_ink;
+        }
+        row.setTextColor(R.id.widget_subscriptions_days, context.getColor(daysColor));
         row.setOnClickFillInIntent(R.id.widget_subscriptions_row, new Intent()
                 .putExtra("planId", payment.id).putExtra("dueDay", payment.dueDay));
         return row;

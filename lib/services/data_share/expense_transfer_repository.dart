@@ -19,9 +19,9 @@ class ExpenseTransferRepository {
   ExpenseTransferRepository(this.store);
 
   /// Validate full backups before any database writes, using transfer rules.
-  static void validateExpenses(Iterable<Object?> rows) {
+  static void validateBackupExpenses(Iterable<Object?> rows) {
     for (final row in rows) {
-      _TransferExpense.parse(row);
+      _TransferExpense.parse(row, fromBackup: true);
     }
   }
 
@@ -69,53 +69,64 @@ class ExpenseTransferRepository {
         (decoded['expenses'] as List).length > 100) {
       throw const FormatException('Unsupported expense transfer.');
     }
+    return _importRows(decoded['expenses'] as List);
+  }
+
+  Future<ImportResult> importBackupRows(Iterable<Object?> rows) =>
+      _importRows(rows, fromBackup: true);
+
+  Future<ImportResult> _importRows(
+    Iterable<Object?> values, {
+    bool fromBackup = false,
+  }) => store.db.transaction(() async {
     final rows = [
-      for (final value in decoded['expenses'] as List)
-        _TransferExpense.parse(value),
+      for (final value in values)
+        _TransferExpense.parse(value, fromBackup: fromBackup),
     ];
-    return store.db.transaction(() async {
-      final db = store.db;
-      final ids =
-          (await (db.selectOnly(db.expenses)
-                    ..addColumns([db.expenses.id])
-                    ..where(db.expenses.id.isIn(rows.map((row) => row.id))))
-                  .get())
-              .map((row) => row.read(db.expenses.id)!)
-              .toSet();
-      final categories = {
-        for (final c in await store.readCategories()) c.name.toLowerCase(): c,
-      };
-      var added = 0;
-      var skipped = 0;
-      for (final row in rows) {
-        if (!ids.add(row.id)) {
-          skipped++;
-          continue;
-        }
-        var category = categories[row.categoryName.toLowerCase()];
-        if (category == null) {
-          category = ExpenseCategory(
-            row.categoryName,
-            row.color,
-            row.icon,
-            id: const Uuid().v4(),
-          );
-          await db
-              .into(db.categories)
-              .insert(
-                CategoriesCompanion.insert(
-                  id: category.id,
-                  name: category.name,
-                  iconKey: category.iconKey,
-                  colorValue: category.colorValue,
-                  sortOrder: categories.length,
-                  createdAt: row.createdAt,
-                  updatedAt: row.updatedAt,
-                ),
-              );
-          categories[row.categoryName.toLowerCase()] = category;
-        }
-        final monthId = '${row.currency}-${row.year}-${row.month}';
+    final db = store.db;
+    final ids =
+        (await (db.selectOnly(db.expenses)
+                  ..addColumns([db.expenses.id])
+                  ..where(db.expenses.id.isIn(rows.map((row) => row.id))))
+                .get())
+            .map((row) => row.read(db.expenses.id)!)
+            .toSet();
+    final categories = {
+      for (final c in await store.readCategories()) c.name.toLowerCase(): c,
+    };
+    final months = <String>{};
+    var added = 0;
+    var skipped = 0;
+    for (final row in rows) {
+      if (!ids.add(row.id)) {
+        skipped++;
+        continue;
+      }
+      var category = categories[row.categoryName.toLowerCase()];
+      if (category == null) {
+        category = ExpenseCategory(
+          row.categoryName,
+          row.color,
+          row.icon,
+          id: const Uuid().v4(),
+        );
+        await db
+            .into(db.categories)
+            .insert(
+              CategoriesCompanion.insert(
+                id: category.id,
+                name: category.name,
+                iconKey: category.iconKey,
+                colorValue: category.colorValue,
+                sortOrder: categories.length,
+                createdAt: row.createdAt,
+                updatedAt: row.updatedAt,
+              ),
+            );
+        categories[row.categoryName.toLowerCase()] = category;
+      }
+      final monthId = '${row.currency}-${row.year}-${row.month}';
+      if (months.add(monthId)) {
         await db
             .into(db.monthlyBudgetsTable)
             .insert(
@@ -127,30 +138,30 @@ class ExpenseTransferRepository {
               ),
               mode: InsertMode.insertOrIgnore,
             );
-        await db
-            .into(db.expenses)
-            .insert(
-              ExpensesCompanion.insert(
-                id: row.id,
-                monthId: monthId,
-                categoryId: category.id,
-                title: row.title,
-                description: Value(row.description),
-                minor: row.minor,
-                transactionType: Value(row.type),
-                originalExpenseId: Value(row.originalExpenseId),
-                currencyCode: row.currency,
-                spentAt: row.spentAt,
-                createdAt: row.createdAt,
-                updatedAt: row.updatedAt,
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-        added++;
       }
-      return ImportResult(added, skipped);
-    });
-  }
+      await db
+          .into(db.expenses)
+          .insert(
+            ExpensesCompanion.insert(
+              id: row.id,
+              monthId: monthId,
+              categoryId: category.id,
+              title: row.title,
+              description: Value(row.description),
+              minor: row.minor,
+              transactionType: Value(row.type),
+              originalExpenseId: Value(row.originalExpenseId),
+              currencyCode: row.currency,
+              spentAt: row.spentAt,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+      added++;
+    }
+    return ImportResult(added, skipped);
+  });
 }
 
 class _TransferExpense {
@@ -176,7 +187,7 @@ class _TransferExpense {
     this.originalExpenseId,
   );
 
-  factory _TransferExpense.parse(Object? value) {
+  factory _TransferExpense.parse(Object? value, {required bool fromBackup}) {
     if (value is! Map || value['category'] is! Map) {
       throw const FormatException('Invalid expense data.');
     }
@@ -189,9 +200,11 @@ class _TransferExpense {
         (original is! String || original.isEmpty || original.length > 200)) {
       throw const FormatException('Invalid original expense.');
     }
-    String text(Map map, String key, int max, {bool empty = false}) {
+    String text(Map map, String key, int? max, {bool empty = false}) {
       final v = map[key];
-      if (v is! String || (!empty && v.trim().isEmpty) || v.length > max) {
+      if (v is! String ||
+          (!empty && v.trim().isEmpty) ||
+          (max != null && v.length > max)) {
         throw const FormatException('Invalid expense text.');
       }
       return v;
@@ -218,7 +231,7 @@ class _TransferExpense {
     return _TransferExpense(
       text(value, 'id', 200),
       text(value, 'title', 200),
-      text(value, 'description', 20000, empty: true),
+      text(value, 'description', fromBackup ? null : 20000, empty: true),
       currency,
       text(category, 'name', 30).trim(),
       categoryIconOptions.containsKey(icon) ? icon : 'others',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
     }
     await store.initialize(legacy);
   } catch (error, stack) {
+    if (kDebugMode) debugPrint('Local database startup failed: $error');
     await store.db.close();
     FlutterError.reportError(
       FlutterErrorDetails(exception: error, stack: stack),
@@ -54,7 +56,7 @@ Future<void> main() async {
         ),
         initialPreferencesProvider.overrideWithValue(
           AppPreferences.fromMap({
-            'aiMode': settings['ai_mode'] ?? 'onDevice',
+            if (settings['ai_mode'] case final String mode) 'aiMode': mode,
             'onlineAiProvider': settings['online_ai_provider'] ?? 'none',
             'currency': settings['default_currency'] ?? 'INR',
             'speechLanguage': settings['speech_language'] ?? 'auto',

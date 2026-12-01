@@ -8,6 +8,7 @@ import 'analysis_timeline.dart';
 /// Analysis-only chart pages; the dashboard keeps its existing donut.
 class AnalysisChartPager extends StatefulWidget {
   final List<double> totals;
+  final String? selectedKey;
   final AnalysisTimeline timeline;
   final int page;
   final double? budget;
@@ -16,6 +17,7 @@ class AnalysisChartPager extends StatefulWidget {
   const AnalysisChartPager({
     super.key,
     required this.totals,
+    this.selectedKey,
     required this.timeline,
     required this.page,
     required this.onPageChanged,
@@ -72,7 +74,7 @@ class _AnalysisChartPagerState extends State<AnalysisChartPager> {
               timeline: widget.timeline,
               active: widget.page == 1,
               budget: widget.budget,
-              selectedIndex: widget.selectedIndex,
+              selectedKey: widget.selectedKey,
             ),
           ],
         ),

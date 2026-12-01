@@ -6,5 +6,6 @@
     <color name="widget_quick_add_fill">#263C36</color>
     <color name="widget_quick_record_fill">#442E34</color>
     <color name="widget_quick_add_ink">#52DBB7</color>
+    <color name="widget_subscriptions_accent_ink">@color/widget_quick_add_ink</color>
     <color name="widget_quick_record_ink">#FF8193</color>
 </resources>

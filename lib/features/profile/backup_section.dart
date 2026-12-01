@@ -49,9 +49,9 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
       fileName: 'Kharchio-$stamp.json.gz',
       bytes: bytes,
       mimeType: 'application/gzip',
-      dialogTitle: 'Export expense backup',
+      dialogTitle: 'Export Kharchio backup',
     );
-    if (mounted && saved != null) notice(context, 'Expense backup exported.');
+    if (mounted && saved != null) notice(context, 'Kharchio backup exported.');
   });
 
   Future<void> _import() => _run('Import', () async {
@@ -66,11 +66,12 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
     if (!mounted) return;
     final confirmed = await showAppConfirmation(
       context,
-      title: 'Import expense data?',
+      title: 'Import backup?',
       message:
           '${backup.expenses.length} expense/refund records and '
-          '${backup.limits.length} monthly limits.\n\n'
-          'Records with an existing ID will be skipped. Monthly limits in the backup '
+          '${backup.limits.length} monthly limits'
+          '${backup.plans.isEmpty ? '' : ' and ${backup.plans.length} subscription plans with their renewal history'}.\n\n'
+          'Expenses and subscription plans with an existing ID will be kept. Monthly limits in the backup '
           'will replace limits for the same month and currency. Other data is kept.'
           '${possible == 0 ? '' : '\n\n$possible records have matching details but different IDs. '
                     'These may be separate purchases and will also be imported.'}',
@@ -80,15 +81,13 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
     if (!confirmed || !mounted) return;
     final providers = ProviderScope.containerOf(context, listen: false);
     final update = appNotificationUpdater(context);
-    update('Importing expenses and monthly limits…', progress: 0);
+    update('Importing backup…', progress: 0);
     try {
       final result = await repository.merge(
         backup,
         onProgress: (value) {
           update(
-            value == 1
-                ? 'Import complete'
-                : 'Importing expenses and monthly limits…',
+            value == 1 ? 'Import complete' : 'Importing backup…',
             progress: value,
           );
         },
@@ -126,7 +125,7 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
             _row(
               Icons.file_upload_outlined,
               'Export Data',
-              'Expenses and monthly limits · Compressed backup',
+              'Expenses, monthly limits and subscriptions · Compressed backup',
               _export,
               busy: working == 'Export',
             ),
@@ -139,7 +138,7 @@ class _BackupSectionState extends ConsumerState<BackupSection> {
             _row(
               Icons.file_download_outlined,
               'Import Data',
-              'Merge expenses and restore monthly limits',
+              'Restore expenses, monthly limits and subscriptions',
               _import,
               busy: working == 'Import',
             ),

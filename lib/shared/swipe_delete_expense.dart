@@ -101,6 +101,7 @@ class _SwipeRevealDeleteState extends State<SwipeRevealDelete>
   Future<void> remove() async {
     if (busy) return;
     setState(() => busy = true);
+    settle(false);
     try {
       await widget.onDelete();
     } catch (_) {
@@ -109,7 +110,6 @@ class _SwipeRevealDeleteState extends State<SwipeRevealDelete>
       }
     } finally {
       if (mounted) {
-        settle(false);
         setState(() => busy = false);
       }
     }

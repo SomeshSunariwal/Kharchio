@@ -4,20 +4,19 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/categories.dart';
 import '../../core/preferences.dart';
 import '../../core/theme.dart';
 import 'analysis_timeline.dart';
 
 class AnalysisLineChart extends StatelessWidget {
   final AnalysisTimeline timeline;
-  final int? selectedIndex;
+  final String? selectedKey;
   final bool active;
   final double? budget;
   const AnalysisLineChart({
     super.key,
     required this.timeline,
-    this.selectedIndex,
+    this.selectedKey,
     this.active = true,
     this.budget,
   });
@@ -38,7 +37,7 @@ class AnalysisLineChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    key: ValueKey((timeline.period, timeline.date, selectedIndex)),
+    key: ValueKey((timeline.period, timeline.date, selectedKey)),
     tween: Tween(begin: 0, end: active ? 1 : 0),
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -49,10 +48,7 @@ class AnalysisLineChart extends StatelessWidget {
 
   Widget _chart(BuildContext context, double progress) {
     const blue = Color(0xFF365CFF);
-    final categories = context.expenseCategories;
-    final selected = selectedIndex == null
-        ? null
-        : categories[selectedIndex!].name;
+    final selected = selectedKey;
     final sources = selected == null
         ? timeline.byCategory.values
         : [
